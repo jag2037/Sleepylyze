@@ -68,7 +68,7 @@ def calc_elapsed_sleep(in_num, hyp_file, fpath, savedir, export=True):
     in_num: str
         patient identifier
     hyp_file: str (format: *.txt)
-        file with hypnogram at 30-second intervals
+        comma- or tab-separated hypnogram at 30-second intervals
     fpath: str
         path to EEG files cut by sleep stage
     savedir: str
@@ -87,7 +87,9 @@ def calc_elapsed_sleep(in_num, hyp_file, fpath, savedir, export=True):
     # calculate elapsed sleep for each 30-second time interval
     print('Loading hypnogram...')
     sleep_scores = [1, 2, 3, 4, 5] # exclude 0 and 6 for awake and record break
-    hyp = pd.read_csv(hyp_file, header=None, index_col=[0], sep='\t', names=['time', 'score'], parse_dates=True)
+    # export_hypstats writes CSV, while older hypnograms use tabs.
+    hyp = pd.read_csv(hyp_file, header=None, index_col='time', sep=None,
+                      engine='python', names=['time', 'score'], parse_dates=True)
     mins_elapsed = hyp.score.isin(sleep_scores).cumsum()/2
     
     # get a list of all matching files
@@ -99,7 +101,12 @@ def calc_elapsed_sleep(in_num, hyp_file, fpath, savedir, export=True):
     data = [pd.read_csv(file, header = [0, 1], index_col = 0, parse_dates=True) for file in files]
 
     # add NaN to the end of each df
-    data_blocked = [df.append(pd.Series(name=df.iloc[-1].name + pd.Timedelta(milliseconds=1))) for df in data]
+    data_blocked = []
+    for df in data:
+        end = df.index[-1] + pd.Timedelta(milliseconds=1)
+        gap = pd.DataFrame(index=pd.DatetimeIndex([end], name=df.index.name),
+                           columns=df.columns, dtype=float)
+        data_blocked.extend([df, gap])
 
     # concatenate the dfs
     print('Concatenating data...')
